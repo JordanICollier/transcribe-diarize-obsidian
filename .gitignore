@@ -1,0 +1,29 @@
+# Personal config (paths, speaker names)
+config.env
+
+# Working files + outputs
+.work/
+*.segments.json
+
+# Python venv / models / caches (rebuilt by setup.sh; large)
+venv/
+whisper-diarize/
+*.bin
+*.pt
+*.pth
+
+# Never commit audio, transcripts, or credentials
+*.m4a
+*.mp3
+*.wav
+*.aac
+*.caf
+*.aiff
+Inbox/
+Summaries/
+Audio Recordings/
+.env
+*token*
+
+# macOS
+.DS_Store
