@@ -4,8 +4,8 @@ A free, **fully local** macOS pipeline that turns an audio recording into a
 speaker-labeled, timestamped transcript in a Markdown note — a self-hosted
 replacement for paid services like Plaud or Otter. Nothing leaves your machine.
 
-- **Transcription** — [WhisperX](https://github.com/m-bain/whisperX) (faster-whisper, large-v3)
-- **Speaker diarization** — [pyannote.audio](https://github.com/pyannote/pyannote-audio) (who spoke when)
+- **Transcription** — [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on the Apple **GPU (Metal)** by default (large-v3-turbo); [WhisperX](https://github.com/m-bain/whisperX) (faster-whisper) is the CPU fallback
+- **Speaker diarization** — [pyannote.audio](https://github.com/pyannote/pyannote-audio) on the Apple **GPU (MPS)**, merged with whisper.cpp's word-level timestamps (who spoke when)
 - **Output** — a Markdown note (great for [Obsidian](https://obsidian.md)) with the source audio archived alongside
 
 The dominant speaker (most talk-time) is labeled with your `MAIN_SPEAKER` name;
@@ -26,8 +26,9 @@ cd transcribe-diarize-obsidian
 ./setup.sh
 ```
 
-`setup.sh` installs ffmpeg + Python 3.11, builds an isolated venv, and installs
-the pinned dependencies. Then, for diarization:
+`setup.sh` installs ffmpeg, whisper.cpp, and Python 3.11, downloads the whisper.cpp
+GPU model (~1.6 GB), builds an isolated venv, and installs the pinned dependencies.
+Then, for diarization:
 
 1. **Accept the model license** (free, one click, signed in to Hugging Face):
    <https://huggingface.co/pyannote/speaker-diarization-community-1>
@@ -58,7 +59,8 @@ Output:
 
 Useful flags: `--min-speakers N --max-speakers M` (hint the speaker count),
 `--main-speaker "Name"`, `--no-diarize` (transcription only, no token needed),
-`--keep-inbox` (don't delete the inbox copy).
+`--keep-inbox` (don't delete the inbox copy). To force the CPU path (older Macs or
+GPU issues): `--engine whisperx --diarize-device cpu`.
 
 ## Gotchas (things that cost me hours)
 
@@ -73,9 +75,14 @@ Useful flags: `--min-speakers N --max-speakers M` (hint the speaker count),
   model. Accept that one, not (only) 3.1.
 - **Python version.** Use 3.11. The system Python (3.9 on current macOS) is too
   old for parts of the stack.
-- **faster-whisper runs on CPU on Mac** (no CUDA; MPS isn't used by
-  ctranslate2). Diarization does a second pass, so it's slower than plain
-  transcription — expect well over real-time on long files, but it's hands-off.
+- **Why whisper.cpp is the default, not faster-whisper.** faster-whisper
+  (ctranslate2) is **CPU-only on Apple Silicon** — it can't use Metal — so it's very
+  slow on long files. This pipeline instead defaults to **whisper.cpp on the GPU
+  (Metal)** for transcription and **pyannote on the GPU (MPS)** for diarization;
+  whisper.cpp's word-level token timestamps are matched to pyannote's speaker turns so
+  accuracy matches the old WhisperX path. Measured on an M3: a **59-min recording in
+  ~14 min** (vs hours on the CPU path). `PYTORCH_ENABLE_MPS_FALLBACK=1` is set so any
+  op MPS doesn't implement falls back to CPU rather than erroring.
 - **Homebrew PATH in subprocesses.** WhisperX shells out to `ffmpeg`; scripts
   here prepend `/opt/homebrew/bin` (and `/usr/local/bin`) so it's found even
   from a minimal environment.
@@ -90,7 +97,8 @@ Useful flags: `--min-speakers N --max-speakers M` (hint the speaker count),
 
 ## Credits & license
 
-Built on [WhisperX](https://github.com/m-bain/whisperX) (BSD),
+Built on [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT),
+[WhisperX](https://github.com/m-bain/whisperX) (BSD),
 [pyannote.audio](https://github.com/pyannote/pyannote-audio) (MIT), and
 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (MIT). This wrapper
 is MIT-licensed — see [LICENSE](LICENSE).

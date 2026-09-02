@@ -23,20 +23,23 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def load_config():
-    """Load KEY="value" lines from config.env (repo root) into os.environ,
-    without overriding variables already set in the environment."""
-    path = os.path.join(HERE, "config.env")
-    if not os.path.exists(path):
-        return
-    for line in open(path):
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
+    """Load KEY="value" lines into os.environ without overriding variables
+    already set in the environment. Checks the user config dir first (writable
+    even when the skill folder is read-only), then a config.env next to this
+    script."""
+    for path in (os.path.expanduser("~/.config/voice-notes/config.env"),
+                 os.path.join(HERE, "config.env")):
+        if not os.path.exists(path):
             continue
-        key, val = line.split("=", 1)
-        key = key.strip()
-        val = val.strip().strip('"').strip("'")
-        val = os.path.expandvars(os.path.expanduser(val))
-        os.environ.setdefault(key, val)
+        for line in open(path):
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            key = key.strip()
+            val = val.strip().strip('"').strip("'")
+            val = os.path.expandvars(os.path.expanduser(val))
+            os.environ.setdefault(key, val)
 
 
 load_config()
@@ -131,6 +134,8 @@ def main():
     ap.add_argument("--max-speakers", type=int)
     ap.add_argument("--no-diarize", action="store_true")
     ap.add_argument("--keep-inbox", action="store_true")
+    ap.add_argument("--segments", help="use an existing segments JSON instead of "
+                    "running diarization (skips transcribe/diarize)")
     args = ap.parse_args()
 
     if not os.path.isfile(VENV_PY):
@@ -148,16 +153,22 @@ def main():
     date = recorded[:10]
     dur = duration_of(audio)
 
-    work = os.path.join(HERE, ".work")
+    # Working files go to a user-writable cache dir, not next to this script —
+    # an installed skill folder may be read-only.
+    work = os.path.join(os.path.expanduser("~/.cache/voice-notes"), "work")
     os.makedirs(work, exist_ok=True)
-    seg_path = os.path.join(work, sanitize(base) + ".segments.json")
-    cmd = [VENV_PY, DIARIZE, "--audio", audio, "--out", seg_path,
-           "--main-speaker", args.main_speaker]
-    if args.min_speakers: cmd += ["--min-speakers", str(args.min_speakers)]
-    if args.max_speakers: cmd += ["--max-speakers", str(args.max_speakers)]
-    if args.no_diarize: cmd += ["--no-diarize"]
-    print("running:", " ".join(cmd[1:]))
-    subprocess.run(cmd, check=True)
+    if args.segments:
+        seg_path = args.segments
+        print("using existing segments:", seg_path)
+    else:
+        seg_path = os.path.join(work, sanitize(base) + ".segments.json")
+        cmd = [VENV_PY, DIARIZE, "--audio", audio, "--out", seg_path,
+               "--main-speaker", args.main_speaker]
+        if args.min_speakers: cmd += ["--min-speakers", str(args.min_speakers)]
+        if args.max_speakers: cmd += ["--max-speakers", str(args.max_speakers)]
+        if args.no_diarize: cmd += ["--no-diarize"]
+        print("running:", " ".join(cmd[1:]))
+        subprocess.run(cmd, check=True)
     segments = json.load(open(seg_path))
 
     seen = []
